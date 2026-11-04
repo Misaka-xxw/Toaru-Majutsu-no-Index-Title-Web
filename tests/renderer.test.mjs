@@ -35,7 +35,7 @@ test('font subsets preserve exact outlines and metrics, including composite glyp
 test('subtitles retain normal horizontal size and fit long mixed text in both directions', () => {
   const short = layoutSubtitle('Railgun',fonts.small,'horizontal');
   assert.equal(short.size,92); assert.equal(short.scale,1);
-  assert.deepEqual(short.region,{x:622,y:929,width:748,height:92});
+  assert.deepEqual(short.region,{x:622,y:929,width:716,height:92});
   const vertical = layoutSubtitle('超電磁砲',fonts.small,'vertical');
   assert.equal(vertical.baseSize,68); assert.ok(vertical.size<=68);
   for (const direction of ['horizontal','vertical']) {

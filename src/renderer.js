@@ -63,7 +63,7 @@ export function layoutSubtitle(text,font,direction,options={}) {
   const extra = options.extra || 0;
   const baseSize=horizontal?92:68;
   const region=horizontal
-    ? {x:622,y:929,width:748+extra,height:92}
+    ? {x:622,y:929,width:716+extra,height:92}
     : {x:w*.005,y:878,width:w*.0777,height:555+extra};
   const ratio=baseSize/font.unitsPerEm, glyphs=[], bounds=emptyBounds();
   let cursor=0;
