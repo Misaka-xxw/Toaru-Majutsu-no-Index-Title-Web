@@ -12,23 +12,19 @@
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="./" aria-label="标题工房首页"><span class="brand-mark">と</span><span>某学都的<span class="brand-light">标题工房</span><small>TOARU TITLE WORKSHOP</small></span></a>
+    <a class="brand" href="./" aria-label="标题工房首页"><span class="brand-mark">と</span><h1 class="brand-name">某学都的<span class="brand-light">标题工房</span></h1></a>
     <div class="header-links"><span class="local-badge"><i></i> 本地生成 · 无需上传</span><a href="https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web" target="_blank" rel="noopener noreferrer">GitHub ↗</a></div>
   </header>
   <main>
-    <section class="intro">
-      <div><p class="eyebrow">A CERTAIN CREATIVE EXPERIMENT / 01</p><h1>让你的故事，<br class="mobile-break">从<span>标题</span>开始。</h1><p class="intro-description">当科学与魔法交织之时，创造属于你的某系列标题。</p></div>
-      <div class="intro-aside"><span>とある、あなたの物語。</span><small>YOUR WORDS. A CERTAIN STYLE.</small></div>
-    </section>
     <div class="workspace">
       <form id="editor" class="editor" aria-label="标题设置">
         <section class="control-section">
           <div class="section-heading"><h2><span>01</span> 标题文字</h2><button class="text-button" type="button" id="reset">重置 ↺</button></div>
           <div class="title-formula"><span>とある</span><span class="formula-line"></span><span>の</span><span class="formula-line long"></span></div>
           <div class="text-fields"><label>前半部分 <span>2 字</span><input name="text1" value="魔術" autocomplete="off" aria-describedby="text-help"></label><label>后半部分 <span>最多 16 字</span><input name="text2" value="禁書目録" autocomplete="off" aria-describedby="text-help"></label></div>
-          <p id="text-help" class="field-note">前四字保留原版字位，之后沿用第四字的字号向后延伸。</p>
+          <p id="text-help" class="field-note">第五字起继续延伸。</p>
           <label class="check-label"><input type="checkbox" name="fitExtended" checked>长标题自动适配画布</label>
-          <label class="subtitle-label">小字 / 副标题 <span>可选 · 最多 64 字</span><input name="subtitle" placeholder="写下故事的另一种名字" autocomplete="off" maxlength="128"></label>
+          <label class="subtitle-label">小字 / 副标题 <span>可选 · 最多 64 字</span><input name="subtitle" placeholder="输入副标题" autocomplete="off" maxlength="128"></label>
           <label class="inline-select">小字对齐<select name="subtitleAlign"><option value="justify">两端对齐</option><option value="center">居中排列</option></select></label>
           <div class="quick-examples"><span>试一试</span><button type="button" data-example="magic">禁書目録</button><button type="button" data-example="science">超電磁砲</button><button type="button" data-example="workshop">標題工房</button></div>
         </section>
@@ -43,7 +39,7 @@
           <div id="custom-colors" class="color-row" hidden><label>起始色<input type="color" name="color1" value="#07098a"></label><span>→</span><label>结束色<input type="color" name="color2" value="#3faed4"></label></div>
           <div class="angle-label"><label for="angle">渐变角度</label><output id="angle-value" for="angle">155°</output></div><input id="angle" name="angle" type="range" min="0" max="360" value="155">
           <div class="paired-controls"><div><label for="direction">排列方向</label><select id="direction" name="direction"><option value="horizontal">横向排版 ↔</option><option value="vertical">纵向排版 ↕</option></select></div><div><label for="box">方框内文字</label><select id="box" name="box"><option value="white">白色填充</option><option value="alpha">透明镂空</option></select></div></div>
-          <div class="angle-label outline-label"><label for="outline-width">整体白色描边</label><output id="outline-width-value" for="outline-width">关闭</output></div><input id="outline-width" name="outlineWidth" type="range" min="0" max="30" value="0"><p class="field-note compact-note">包住主标题与小字的完整轮廓，宽度按原图像素计算。</p>
+          <div class="angle-label outline-label"><label for="outline-width">整体白色描边</label><output id="outline-width-value" for="outline-width">关闭</output></div><input id="outline-width" name="outlineWidth" type="range" min="0" max="30" value="0"><p class="field-note compact-note">按原图像素计，0 为关闭。</p>
         </section>
         <section class="control-section background-section">
           <div class="section-heading"><h2><span>03</span> 画布背景</h2></div>
@@ -56,19 +52,18 @@
           <label class="check-label"><input type="checkbox" name="dragEnabled">在预览中拖动标题</label>
           <div class="angle-label"><label for="offset-x">水平位置</label><output id="offset-x-value" for="offset-x">0%</output></div><input id="offset-x" name="offsetX" type="range" min="-100" max="100" step=".1" value="0">
           <div class="angle-label"><label for="offset-y">垂直位置</label><output id="offset-y-value" for="offset-y">0%</output></div><input id="offset-y" name="offsetY" type="range" min="-100" max="100" step=".1" value="0">
-          <div class="angle-label"><label for="title-zoom">标题缩放</label><output id="title-zoom-value" for="title-zoom">100%</output></div><input id="title-zoom" name="titleZoom" type="range" min="10" max="150" value="100"><p class="field-note compact-note">画布尺寸保持不变。图片背景不会随标题移动。</p>
+          <div class="angle-label"><label for="title-zoom">标题缩放</label><output id="title-zoom-value" for="title-zoom">100%</output></div><input id="title-zoom" name="titleZoom" type="range" min="10" max="150" value="100"><p class="field-note compact-note">仅移动标题，画布与背景不变。</p>
         </section>
       </form>
       <section class="preview-panel" aria-label="标题预览和导出">
         <div class="preview-toolbar"><div><span class="live-dot"></span><strong>实时预览</strong><span class="toolbar-divider">/</span><span id="layout-name">横向排版</span></div><button id="preview-bg" class="text-button" type="button" aria-pressed="false">切换深色底 ◐</button></div>
-        <div class="preview-stage" id="preview-stage"><span class="corner top-left"></span><span class="corner top-right"></span><span class="corner bottom-left"></span><span class="corner bottom-right"></span><div id="preview" role="img" aria-label="生成的标题图片"></div><p id="loading" role="status">正在准备原版字体…</p><span class="stage-label">A CERTAIN TITLE, MADE BY YOU.</span></div>
-        <div class="preview-meta"><span><span id="dimensions">1937 × 1022</span><span class="meta-unit"> PX</span></span><span>原版字位 · 矢量轮廓</span></div>
-        <div class="export-area"><div class="export-heading"><div><h2>把灵感带走。</h2><p>保存你的标题，开启下一个故事。</p></div><span class="export-arrow">↙</span></div><div class="export-controls"><label>文件格式<select id="format" name="format" form="editor"><option value="png">PNG · 透明图片</option><option value="jpg">JPG · 白底图片</option><option value="svg">SVG · 矢量图片</option></select></label><label>导出尺寸<select id="scale" name="scale" form="editor"><option value="1">1× 原始尺寸</option><option value="2">2× 高清尺寸</option><option value="3">3× 超清尺寸</option></select></label><button id="download" class="download-button" disabled type="button"><span>下载标题</span><span>↓</span></button></div><p class="export-note" id="export-note">PNG 保留透明背景；SVG 可无损缩放。</p></div>
+        <div class="preview-stage" id="preview-stage"><span class="corner top-left"></span><span class="corner top-right"></span><span class="corner bottom-left"></span><span class="corner bottom-right"></span><div id="preview" role="img" aria-label="生成的标题图片"></div><p id="loading" role="status">正在准备原版字体…</p></div>
+        <div class="preview-meta"><span><span id="dimensions">1937 × 1022</span><span class="meta-unit"> PX</span></span></div>
+        <div class="export-area"><div class="export-controls"><label>文件格式<select id="format" name="format" form="editor"><option value="png">PNG</option><option value="jpg">JPG</option><option value="svg">SVG</option></select></label><label>导出尺寸<select id="scale" name="scale" form="editor"><option value="1">1× 原始尺寸</option><option value="2">2× 高清尺寸</option><option value="3">3× 超清尺寸</option></select></label><button id="download" class="download-button" disabled type="button"><span>下载图片</span><span>↓</span></button></div><p class="export-note" id="export-note">PNG 支持透明背景。</p></div>
         <p class="notice" id="notice" role="status" aria-live="polite"></p>
       </section>
     </div>
-    <section class="about-strip"><span class="about-symbol">✳</span><p>一个标题，无限可能。<small>致每一个热爱某系列、也热爱创造的你。</small></p><span class="about-tag">SCIENCE × MAGIC × YOU</span></section>
   </main>
-  <footer><span>某学都的标题工房 <span class="footer-version">WEB EDITION / 1.2</span></span><span>基于原版重构 · <a href="https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title" target="_blank" rel="noopener noreferrer">原项目 ↗</a> · <a href="https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a></span></footer>
+  <footer><span class="footer-version">v1.2.1</span><span><a href="https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title" target="_blank" rel="noopener noreferrer">原项目 ↗</a> · <a href="https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/blob/main/LICENSE" target="_blank" rel="noopener noreferrer">GPL-3.0</a></span></footer>
 </body>
 </html>

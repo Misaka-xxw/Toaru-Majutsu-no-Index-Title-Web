@@ -6,12 +6,22 @@ const page = await browser.newPage({ viewport: { width: 1440, height: 1100 } });
 const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const base = process.env.TEST_URL || 'http://127.0.0.1:4173';
+await page.addInitScript(()=>{
+  if(!sessionStorage.getItem('outline-preference-seeded')){
+    localStorage.setItem('toaru-workshop-v1',JSON.stringify({box:'outline',outlineWidth:12}));
+    sessionStorage.setItem('outline-preference-seeded','1');
+  }
+});
 await mkdir('test-results', { recursive: true });
 try {
   await page.goto(base);
   await page.locator('#download').waitFor({ state: 'visible' });
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   assert.equal(await page.locator('#preview svg').getAttribute('viewBox'), '0 0 1937 1022');
+  assert.equal(await page.locator('#outline-width').inputValue(),'0');
+  assert.equal(await page.locator('#title-composite').getAttribute('filter'),null);
+  assert.ok(!(await page.locator('body').innerText()).includes('把灵感带走'));
+  assert.equal(await page.locator('.intro, .about-strip, .export-heading, .stage-label').count(),0);
   await page.screenshot({ path: 'test-results/desktop.png', fullPage: true });
   const initialFonts = await page.evaluate(()=>performance.getEntriesByType('resource').filter(r=>r.name.endsWith('.woff')).map(r=>({name:r.name,size:r.decodedBodySize})));
   assert.equal(initialFonts.length,1);
@@ -111,6 +121,66 @@ try {
   },[plain,outlined]);
   assert.ok(outlineCheck.extra>1000&&outlineCheck.subtitle>100&&outlineCheck.nonWhite===0,JSON.stringify(outlineCheck));
   await page.screenshot({path:'test-results/outline-preview.png',fullPage:true});
+  // Knockout must be applied after the complete title outline; otherwise
+  // dilation paints the transparent character white again.
+  let knockoutReference;
+  for(const direction of ['horizontal','vertical']) {
+    await page.locator('#direction').selectOption(direction);
+    await setValue('#offset-x','8');await setValue('#offset-y','-3');await setValue('#title-zoom','75');
+    await page.locator('#box').selectOption('white');await setValue('#outline-width','0');
+    const reference=await exportPNG(`test-results/cutout-reference-${direction}.png`);
+    knockoutReference=reference;
+    await page.locator('#box').selectOption('alpha');
+    const cutout=await exportPNG(`test-results/cutout-${direction}.png`);
+    await setValue('#outline-width','8');
+    const withOutline=await exportPNG(`test-results/cutout-outline-${direction}.png`);
+    const check=await page.evaluate(async images=>{
+      const arrays=[];
+      for(const data of images){
+        const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
+        const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+        const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);arrays.push(ctx.getImageData(0,0,c.width,c.height).data);
+      }
+      let samples=0,leaks=0,outlinedLeaks=0;
+      for(let i=0;i<arrays[0].length;i+=4){
+        if(arrays[0][i]!==255||arrays[0][i+1]!==255||arrays[0][i+2]!==255||arrays[0][i+3]!==255)continue;
+        samples++;if(arrays[1][i+3]>2)leaks++;if(arrays[2][i+3]>2)outlinedLeaks++;
+      }
+      return {samples,leaks,outlinedLeaks};
+    },[reference,cutout,withOutline]);
+    assert.ok(check.samples>1000&&check.leaks===0&&check.outlinedLeaks===0,JSON.stringify({direction,...check}));
+  }
+  await page.locator('[name=background][value=solid]').check();
+  await setValue('[name=bgColor]','#35a1e2');
+  const solidKnockout=await exportPNG('test-results/cutout-solid.png');
+  const backgroundData=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=c.height=2;
+    const ctx=c.getContext('2d');ctx.fillStyle='#35a1e2';ctx.fillRect(0,0,2,2);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('#background-file').setInputFiles({name:'test-background.png',mimeType:'image/png',buffer:Buffer.from(backgroundData,'base64')});
+  await page.waitForFunction(()=>!!document.querySelector('#preview image')&&!document.querySelector('#download').disabled);
+  const imageKnockout=await exportPNG('test-results/cutout-image.png');
+  const backgroundCheck=await page.evaluate(async images=>{
+    const arrays=[];
+    for(const data of images){
+      const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
+      const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+      const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);arrays.push(ctx.getImageData(0,0,c.width,c.height).data);
+    }
+    let samples=0,mismatches=0;
+    for(let i=0;i<arrays[0].length;i+=4){
+      if(arrays[0][i]!==255||arrays[0][i+1]!==255||arrays[0][i+2]!==255||arrays[0][i+3]!==255)continue;
+      samples++;
+      for(const a of arrays.slice(1))if(a[i]!==53||a[i+1]!==161||a[i+2]!==226||a[i+3]!==255)mismatches++;
+    }
+    return {samples,mismatches};
+  },[knockoutReference,solidKnockout,imageKnockout]);
+  assert.ok(backgroundCheck.samples>1000&&backgroundCheck.mismatches===0,JSON.stringify(backgroundCheck));
+  assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('toaru-workshop-v1')).outlineWidth),0);
+  await page.reload();await page.waitForFunction(()=>!document.querySelector('#download').disabled);
+  assert.equal(await page.locator('#outline-width').inputValue(),'0');
+  assert.equal(await page.locator('#title-composite').getAttribute('filter'),null);
   await page.locator('#reset').click();
   await page.locator('[data-example=science]').click();
   assert.equal(await page.locator('[name=text2]').inputValue(),'超電磁砲');
@@ -190,5 +260,5 @@ try {
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   assert.equal(await page.locator('[name=text1]').inputValue(),'魔術');
   assert.deepEqual(errors,[]);
-  console.log('Browser checks passed: all exports, justified subtitles/shared gradient, full white outline pixels, dragging/zoom without rebuilding SVG, fixed canvas/long titles, CDN subsets, mobile and saved settings.');
+  console.log('Browser checks passed: default-off outline, transparent knockout with/without outline and backgrounds, all exports, shared gradient, drag/zoom, fixed canvas, compact desktop/mobile and cached settings.');
 } finally { await browser.close(); }

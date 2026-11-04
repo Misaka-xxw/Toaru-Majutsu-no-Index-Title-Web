@@ -40,7 +40,7 @@ function syncControls() {
   document.querySelector('#title-zoom-value').value = `${state.titleZoom}%`;
   preview.classList.toggle('drag-enabled',state.dragEnabled);
   document.querySelector('#layout-name').textContent = state.direction === 'horizontal' ? '横向排版' : '纵向排版';
-  document.querySelector('#export-note').textContent = state.format === 'jpg' ? 'JPG 不支持透明背景，透明区域将自动填充为白色。' : state.format === 'svg' ? 'SVG 内含矢量文字轮廓，无需安装字体，可无损缩放。' : 'PNG 保留透明背景；SVG 可无损缩放。';
+  document.querySelector('#export-note').textContent = state.format === 'jpg' ? 'JPG 的透明区域将填白。' : state.format === 'svg' ? 'SVG 可无损缩放。' : 'PNG 支持透明背景。';
 }
 function updatePreview() {
   cancelAnimationFrame(previewFrame);
@@ -48,7 +48,9 @@ function updatePreview() {
     if(!result) return;
     const svg=preview.querySelector('svg'),l=layouts[state.direction];
     const p=placement(state,result.geometryBounds);
-    svg.querySelector('#title-position').setAttribute('transform',`translate(${p.x} ${p.y}) scale(${p.scale})`);
+    const transform=`translate(${p.x} ${p.y}) scale(${p.scale})`;
+    svg.querySelector('#title-position').setAttribute('transform',transform);
+    svg.querySelector('#cutout-position').setAttribute('transform',transform);
     const composite=svg.querySelector('#title-composite');
     if(state.outlineWidth)composite.setAttribute('filter','url(#white-outline)');
     else composite.removeAttribute('filter');
@@ -64,7 +66,7 @@ function updatePreview() {
   });
 }
 function persist() {
-  try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* Private browsing or storage full: editor still works. */ }
+  try { localStorage.setItem(storageKey, JSON.stringify({...state,outlineWidth:0})); } catch { /* Private browsing or storage full: editor still works. */ }
 }
 async function render() {
   cancelAnimationFrame(previewFrame);
@@ -229,7 +231,7 @@ download.addEventListener('click', async () => {
 });
 try {
   const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
-  if (saved && typeof saved === 'object') state = normalize(saved);
+  if (saved && typeof saved === 'object') state = normalize({...saved,outlineWidth:0});
 } catch { /* Invalid old settings should not prevent startup. */ }
 syncControls();
 try {

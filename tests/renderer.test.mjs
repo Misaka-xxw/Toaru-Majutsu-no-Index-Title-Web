@@ -10,6 +10,12 @@ function font(path) {
   return opentype.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
 }
 const fonts = { main: font('public/fonts/index.ttf'), small: font('public/fonts/YuGothB.ttf') };
+test('outline stays off by default and legacy box styles cannot turn it on',()=>{
+  assert.equal(defaults.outlineWidth,0);
+  assert.equal(normalize({box:'outline'}).outlineWidth,0);
+  assert.equal(normalize({box:'outline'}).box,'white');
+  assert.equal(normalize({outlineWidth:8}).outlineWidth,8);
+});
 test('font subsets preserve exact outlines and metrics, including composite glyphs', () => {
   for (const [key,name] of [['main','index'],['small','YuGothB']]) {
     const text = 'とある魔術禁書目録科学超電磁砲學都標題工房éÅ学校测试𠮷';
