@@ -1,0 +1,166 @@
+import opentype from 'opentype.js';
+import { defaults, normalize, layouts, makeSVG } from './renderer.js';
+
+const form = document.querySelector('#editor');
+const preview = document.querySelector('#preview');
+const loading = document.querySelector('#loading');
+const notice = document.querySelector('#notice');
+const download = document.querySelector('#download');
+const fonts = {};
+let state = { ...defaults }, backgroundImage = '', result, frame, busy = false, imageVersion = 0;
+let smallFontPromise;
+const storageKey = 'toaru-workshop-v1';
+
+function message(text, error = false) {
+  notice.textContent = text;
+  notice.classList.toggle('error', error);
+}
+function loadFont(path) {
+  return fetch(new URL(path, document.baseURI)).then(response => {
+    if (!response.ok) throw new Error(`字体下载失败（${response.status}），请刷新重试。`);
+    return response.arrayBuffer();
+  }).then(buffer => opentype.parse(buffer));
+}
+function smallFont() {
+  if (!smallFontPromise) smallFontPromise = loadFont('./fonts/YuGothB.woff').then(font => { fonts.small = font; return font; }).catch(error => { smallFontPromise = undefined; throw error; });
+  return smallFontPromise;
+}
+function syncControls() {
+  for (const [key, value] of Object.entries(state)) {
+    const control = form.elements.namedItem(key);
+    if (control) control.value = String(value);
+  }
+  document.querySelector('#custom-colors').hidden = state.theme !== 'custom';
+  document.querySelector('#solid-control').hidden = state.background !== 'solid';
+  document.querySelector('#image-control').hidden = state.background !== 'image';
+  document.querySelector('#angle-value').value = `${state.angle}°`;
+  document.querySelector('#layout-name').textContent = state.direction === 'horizontal' ? '横向排版' : '纵向排版';
+  document.querySelector('#export-note').textContent = state.format === 'jpg' ? 'JPG 不支持透明背景，透明区域将自动填充为白色。' : state.format === 'svg' ? 'SVG 内含矢量文字轮廓，无需安装字体，可无损缩放。' : 'PNG 保留透明背景；SVG 可无损缩放。';
+}
+function persist() {
+  try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* Private browsing or storage full: editor still works. */ }
+}
+async function render() {
+  download.disabled = true;
+  result = undefined;
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(async () => {
+    if (!fonts.main) return;
+    download.disabled = true;
+    result = undefined;
+    try {
+      if (state.subtitle && !fonts.small) {
+        loading.hidden = false;
+        loading.textContent = '正在准备副标题字体…';
+        await smallFont();
+      }
+      result = makeSVG(state, fonts, backgroundImage);
+      preview.innerHTML = result.svg;
+      preview.setAttribute('aria-label', `とある${state.text1}の${state.text2}${state.subtitle ? `，${state.subtitle}` : ''}`);
+      document.querySelector('#dimensions').textContent = `${result.width} × ${result.height}`;
+      loading.hidden = true;
+      message(result.missing.length ? `原版字体不含以下字符：${result.missing.join('、')}。请替换这些字符。` : state.background === 'image' && !backgroundImage ? '请选择一张背景图片；当前画布为透明背景。' : '');
+      download.disabled = busy || result.missing.length > 0;
+    } catch (error) {
+      loading.hidden = true;
+      message(error.message || '预览失败，请刷新后重试。', true);
+    }
+  });
+}
+form.addEventListener('submit', event => event.preventDefault());
+document.addEventListener('input', event => {
+  if (event.target.form !== form) return;
+  if (event.isComposing || form.dataset.composing) return;
+  if (!event.target.name) return;
+  const oldDirection = state.direction;
+  state = normalize(Object.fromEntries(new FormData(form)));
+  if (state.direction !== oldDirection) state.angle = layouts[state.direction].angle;
+  syncControls();
+  persist();
+  render();
+});
+// Avoid cutting an active Chinese/Japanese IME composition.
+form.addEventListener('compositionstart', () => { form.dataset.composing = 'true'; });
+form.addEventListener('compositionend', event => { delete form.dataset.composing; event.target.dispatchEvent(new Event('input', { bubbles: true })); });
+
+document.querySelectorAll('[data-example]').forEach(button => button.addEventListener('click', () => {
+  const examples = { magic: ['魔術','禁書目録','magic'], science: ['科学','超電磁砲','science'], workshop: ['學都','標題工房','magic'] };
+  const [text1,text2,theme] = examples[button.dataset.example];
+  Object.assign(state, { text1,text2,theme });
+  syncControls(); persist(); render();
+}));
+document.querySelector('#reset').addEventListener('click', () => {
+  state = { ...defaults }; backgroundImage = ''; imageVersion++;
+  document.querySelector('#background-file').value = '';
+  document.querySelector('#file-note').textContent = 'PNG、JPG 或 WebP，最大 10 MB，居中裁切。';
+  syncControls(); persist(); render();
+});
+document.querySelector('#preview-bg').addEventListener('click', event => {
+  const dark = document.querySelector('#preview-stage').classList.toggle('dark');
+  event.currentTarget.setAttribute('aria-pressed', String(dark));
+  event.currentTarget.textContent = dark ? '切换浅色底 ◐' : '切换深色底 ◐';
+});
+document.querySelector('#background-file').addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const version = ++imageVersion;
+  if (!['image/png','image/jpeg','image/webp'].includes(file.type) || file.size > 10 * 1024 * 1024) {
+    message('请选择不超过 10 MB 的 PNG、JPG 或 WebP 图片。', true);
+    event.target.value = ''; return;
+  }
+  try {
+    // Decode and re-encode locally: reject malformed data and strip metadata.
+    const bitmap = await createImageBitmap(file);
+    const ratio = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * ratio); canvas.height = Math.round(bitmap.height * ratio);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
+    if (version !== imageVersion) return;
+    backgroundImage = canvas.toDataURL('image/png');
+    state.background = 'image';
+    document.querySelector('#file-note').textContent = `${file.name} · 居中裁切，仅在本次会话保留。`;
+    syncControls(); persist(); render();
+  } catch { message('图片无法读取，请换一张图片重试。', true); }
+});
+function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob), link = document.createElement('a');
+  link.href = url; link.download = filename;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+download.addEventListener('click', async () => {
+  if (!result || busy) return;
+  busy = true; download.disabled = true;
+  const snapshot = result, format = state.format;
+  const filename = `とある${state.text1}の${state.text2}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
+  try {
+    const svgBlob = new Blob([snapshot.svg], { type: 'image/svg+xml;charset=utf-8' });
+    if (format === 'svg') saveBlob(svgBlob, `${filename}.svg`);
+    else {
+      const url = URL.createObjectURL(svgBlob);
+      try {
+        const image = new Image();
+        await new Promise((resolve,reject) => { image.onload = resolve; image.onerror = () => reject(new Error('图片转换失败，请改用 SVG 导出。')); image.src = url; });
+        const canvas = document.createElement('canvas');
+        canvas.width = snapshot.width; canvas.height = snapshot.height;
+        const ctx = canvas.getContext('2d');
+        if (format === 'jpg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        ctx.drawImage(image,0,0);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, format === 'jpg' ? 'image/jpeg' : 'image/png', .95));
+        if (!blob) throw new Error('图片导出失败，请降低导出尺寸重试。');
+        saveBlob(blob, `${filename}.${format}`);
+      } finally { URL.revokeObjectURL(url); }
+    }
+    message(`${format.toUpperCase()} 已生成，正在下载。`);
+  } catch (error) { message(error.message || '导出失败，请重试。', true); }
+  finally { busy = false; download.disabled = !result || result.missing.length > 0; }
+});
+try {
+  const saved = JSON.parse(localStorage.getItem(storageKey) || 'null');
+  if (saved && typeof saved === 'object') state = normalize(saved);
+} catch { /* Invalid old settings should not prevent startup. */ }
+syncControls();
+try {
+  fonts.main = await loadFont('./fonts/index.woff');
+  render();
+} catch (error) { loading.textContent = `${error.message} 请确认字体文件已部署，刷新页面重试。`; message('原版字体未能加载，暂时无法导出。', true); }
