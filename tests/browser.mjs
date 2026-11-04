@@ -43,6 +43,75 @@ try {
       else assert.deepEqual(sample.pixel,[255,255,255,255]);
     }
   }
+  async function setValue(selector,value) {
+    await page.locator(selector).evaluate((el,value)=>{el.value=value;el.dispatchEvent(new Event('input',{bubbles:true}));},value);
+  }
+  async function exportPNG(path) {
+    await page.locator('#format').selectOption('png');
+    await page.waitForFunction(()=>!document.querySelector('#download').disabled);
+    const pending=page.waitForEvent('download');await page.locator('#download').click();
+    await(await pending).saveAs(path);
+    return (await readFile(path)).toString('base64');
+  }
+  // Raster verification: all glyphs sample one canvas gradient, rather than
+  // restarting the gradient in the subtitle's scaled local coordinate system.
+  await page.locator('#reset').click();
+  await page.locator('[name=text1]').fill('');await page.locator('[name=text2]').fill('');
+  await page.locator('[name=subtitle]').fill('IIII');
+  await page.locator('[name=theme][value=custom]').check();
+  await setValue('[name=color1]','#000000');await setValue('[name=color2]','#ffffff');await setValue('#angle','90');
+  const gradientPNG=await exportPNG('test-results/shared-gradient.png');
+  const gradientCheck=await page.evaluate(async data=>{
+    const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
+    const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+    const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+    let count=0,error=0;
+    for(let y=929;y<1022;y++)for(let x=622;x<1371;x++){
+      const i=(y*c.width+x)*4;if(pixels[i+3]!==255)continue;
+      const expected=Math.max(0,Math.min(1,((x+.5)/(c.width-1)-.3)/.4))*255;
+      error+=Math.abs(pixels[i]-expected);count++;
+    }
+    return {count,error:error/Math.max(count,1)};
+  },gradientPNG);
+  assert.ok(gradientCheck.count>100&&gradientCheck.error<2,JSON.stringify(gradientCheck));
+  await setValue('#offset-x','10');await setValue('#title-zoom','75');
+  const movedGradient=await exportPNG('test-results/moved-gradient.png');
+  const movedGradientCheck=await page.evaluate(async data=>{
+    const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
+    const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+    const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);const pixels=ctx.getImageData(0,0,c.width,c.height).data;
+    let count=0,error=0;
+    for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]!==255)continue;
+      const x=(i/4)%c.width,expected=Math.max(0,Math.min(1,((x+.5)/(c.width-1)-.3)/.4))*255;
+      error+=Math.abs(pixels[i]-expected);count++;
+    }
+    return {count,error:error/Math.max(count,1)};
+  },movedGradient);
+  assert.ok(movedGradientCheck.count>100&&movedGradientCheck.error<2,JSON.stringify(movedGradientCheck));
+  await page.locator('#reset').click();await page.locator('[name=subtitle]').fill('TEST');
+  const plain=await exportPNG('test-results/plain-title.png');
+  await setValue('#outline-width','8');
+  const outlined=await exportPNG('test-results/white-outline.png');
+  const outlineCheck=await page.evaluate(async images=>{
+    const arrays=[];let width,height;
+    for(const data of images){
+      const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
+      const c=document.createElement('canvas');c.width=width=bitmap.width;c.height=height=bitmap.height;
+      const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);arrays.push(ctx.getImageData(0,0,width,height).data);
+    }
+    let extra=0,subtitle=0,nonWhite=0;
+    for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+      const i=(y*width+x)*4;
+      if(arrays[0][i+3]===0&&arrays[1][i+3]>250){
+        extra++;if(x>=610&&x<=1380&&y>=925)subtitle++;
+        if(arrays[1][i]<250||arrays[1][i+1]<250||arrays[1][i+2]<250)nonWhite++;
+      }
+    }
+    return {extra,subtitle,nonWhite};
+  },[plain,outlined]);
+  assert.ok(outlineCheck.extra>1000&&outlineCheck.subtitle>100&&outlineCheck.nonWhite===0,JSON.stringify(outlineCheck));
+  await page.screenshot({path:'test-results/outline-preview.png',fullPage:true});
+  await page.locator('#reset').click();
   await page.locator('[data-example=science]').click();
   assert.equal(await page.locator('[name=text2]').inputValue(),'超電磁砲');
   assert.equal(await page.locator('html').getAttribute('data-theme'),'science');
@@ -78,11 +147,32 @@ try {
   await page.locator('[name=background][value=image]').check();
   await page.locator('#background-file').setInputFiles('test-results/export.png');
   await page.waitForFunction(() => !!document.querySelector('#preview image'));
+  assert.ok(await page.locator('[name=dragEnabled]').isChecked());
+  const dimensionsBefore=await page.locator('#dimensions').textContent();
+  await page.evaluate(()=>{window.testSVG=document.querySelector('#preview svg');window.testImage=document.querySelector('#preview image');window.testImageHref=window.testImage.getAttribute('href');});
+  const rect=await page.locator('#preview svg').boundingBox();
+  await page.mouse.move(rect.x+rect.width/2,rect.y+rect.height/2);
+  await page.mouse.down();await page.mouse.move(rect.x+rect.width/2+60,rect.y+rect.height/2+25,{steps:8});await page.mouse.up();
+  assert.ok(Math.abs(Number(await page.locator('#offset-x').inputValue()))>1);
+  assert.ok(await page.evaluate(()=>window.testSVG===document.querySelector('#preview svg')&&window.testImage===document.querySelector('#preview image')&&window.testImageHref===window.testImage.getAttribute('href')));
+  assert.equal(await page.locator('#dimensions').textContent(),dimensionsBefore);
+  await setValue('#title-zoom','70');
+  await page.screenshot({path:'test-results/background-position.png',fullPage:true});
   await page.locator('#format').selectOption('png');
   await page.waitForTimeout(100);
   const imageDownload = page.waitForEvent('download');
   await page.locator('#download').click();
   await (await imageDownload).saveAs('test-results/background.png');
+  await page.locator('#reset-position').click();
+  assert.equal(await page.locator('#offset-x').inputValue(),'0');assert.equal(await page.locator('#title-zoom').inputValue(),'100');
+  await page.locator('[name=text2]').fill('禁書目録標題工房');
+  await page.waitForFunction(()=>!document.querySelector('#download').disabled);
+  assert.equal(await page.locator('[name=text2]').inputValue(),'禁書目録標題工房');
+  assert.equal(await page.locator('#preview svg').getAttribute('viewBox'),'0 0 1937 1022');
+  assert.ok(await page.locator('#title-position').evaluate(el=>el.transform.baseVal.consolidate().matrix.a<1));
+  await page.screenshot({path:'test-results/extended-title.png',fullPage:true});
+  await page.locator('[name=fitExtended]').uncheck();
+  await page.waitForFunction(()=>document.querySelector('#title-position').transform.baseVal.consolidate().matrix.a===1);
   await page.locator('#reset').click();
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   await page.locator('[name=text1]').fill('');
@@ -100,5 +190,5 @@ try {
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   assert.equal(await page.locator('[name=text1]').inputValue(),'魔術');
   assert.deepEqual(errors,[]);
-  console.log('Browser checks passed: desktop/mobile, all exports, subtitle, vertical/2×, local image, reset, empty text, missing glyphs, saved settings.');
+  console.log('Browser checks passed: all exports, justified subtitles/shared gradient, full white outline pixels, dragging/zoom without rebuilding SVG, fixed canvas/long titles, CDN subsets, mobile and saved settings.');
 } finally { await browser.close(); }

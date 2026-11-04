@@ -1,5 +1,5 @@
 import { createFont } from './font-loader.js';
-import { defaults, normalize, layouts, makeSVG } from './renderer.js';
+import { defaults, normalize, layouts, makeSVG, placement, gradientVector, gradientTransform, palette } from './renderer.js';
 
 const form = document.querySelector('#editor');
 const preview = document.querySelector('#preview');
@@ -10,6 +10,7 @@ const fonts = {};
 let state = { ...defaults }, backgroundImage = '', result, frame, busy = false, imageVersion = 0;
 let smallFontPromise;
 let renderVersion = 0;
+let previewFrame, drag;
 const storageKey = 'toaru-workshop-v1';
 
 function message(text, error = false) {
@@ -26,19 +27,47 @@ function syncControls() {
   document.documentElement.style.setProperty('--custom-end',state.color2);
   for (const [key, value] of Object.entries(state)) {
     const control = form.elements.namedItem(key);
-    if (control) control.value = String(value);
+    if (control?.type === 'checkbox') control.checked = Boolean(value);
+    else if (control) control.value = String(value);
   }
   document.querySelector('#custom-colors').hidden = state.theme !== 'custom';
   document.querySelector('#solid-control').hidden = state.background !== 'solid';
   document.querySelector('#image-control').hidden = state.background !== 'image';
   document.querySelector('#angle-value').value = `${state.angle}°`;
+  document.querySelector('#outline-width-value').value = state.outlineWidth ? `${state.outlineWidth} px` : '关闭';
+  document.querySelector('#offset-x-value').value = `${Number(state.offsetX.toFixed(1))}%`;
+  document.querySelector('#offset-y-value').value = `${Number(state.offsetY.toFixed(1))}%`;
+  document.querySelector('#title-zoom-value').value = `${state.titleZoom}%`;
+  preview.classList.toggle('drag-enabled',state.dragEnabled);
   document.querySelector('#layout-name').textContent = state.direction === 'horizontal' ? '横向排版' : '纵向排版';
   document.querySelector('#export-note').textContent = state.format === 'jpg' ? 'JPG 不支持透明背景，透明区域将自动填充为白色。' : state.format === 'svg' ? 'SVG 内含矢量文字轮廓，无需安装字体，可无损缩放。' : 'PNG 保留透明背景；SVG 可无损缩放。';
+}
+function updatePreview() {
+  cancelAnimationFrame(previewFrame);
+  previewFrame = requestAnimationFrame(()=>{
+    if(!result) return;
+    const svg=preview.querySelector('svg'),l=layouts[state.direction];
+    const p=placement(state,result.geometryBounds);
+    svg.querySelector('#title-position').setAttribute('transform',`translate(${p.x} ${p.y}) scale(${p.scale})`);
+    const composite=svg.querySelector('#title-composite');
+    if(state.outlineWidth)composite.setAttribute('filter','url(#white-outline)');
+    else composite.removeAttribute('filter');
+    svg.querySelector('feMorphology').setAttribute('radius',state.outlineWidth);
+    const gradient=svg.querySelector('#gradient');
+    gradient.setAttribute('gradientTransform',gradientTransform(p));
+    for(const [key,value] of Object.entries(gradientVector(l.width,l.height,state.angle))) gradient.setAttribute(key,value);
+    const colors=palette(state);
+    gradient.querySelectorAll('stop').forEach((stop,i)=>stop.setAttribute('stop-color',colors[i<2?0:1]));
+    svg.querySelector('#canvas-background')?.setAttribute('fill',state.bgColor);
+    svg.setAttribute('width',l.width*state.scale);svg.setAttribute('height',l.height*state.scale);
+    document.querySelector('#dimensions').textContent=`${l.width*state.scale} × ${l.height*state.scale}`;
+  });
 }
 function persist() {
   try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* Private browsing or storage full: editor still works. */ }
 }
 async function render() {
+  cancelAnimationFrame(previewFrame);
   const version = ++renderVersion;
   download.disabled = true;
   result = undefined;
@@ -76,11 +105,13 @@ document.addEventListener('input', event => {
   if (event.isComposing || form.dataset.composing) return;
   if (!event.target.name) return;
   const oldDirection = state.direction;
-  state = normalize(Object.fromEntries(new FormData(form)));
+  state = normalize({...Object.fromEntries(new FormData(form)),fitExtended:form.elements.fitExtended.checked,dragEnabled:form.elements.dragEnabled.checked});
   if (state.direction !== oldDirection) state.angle = layouts[state.direction].angle;
   syncControls();
   persist();
-  render();
+  const paintOnly = new Set(['offsetX','offsetY','titleZoom','outlineWidth','fitExtended','dragEnabled','angle','theme','color1','color2','bgColor','format','scale']);
+  if(result&&paintOnly.has(event.target.name)) updatePreview();
+  else render();
 });
 // Avoid cutting an active Chinese/Japanese IME composition.
 form.addEventListener('compositionstart', () => { form.dataset.composing = 'true'; });
@@ -98,6 +129,41 @@ document.querySelector('#reset').addEventListener('click', () => {
   document.querySelector('#file-note').textContent = 'PNG、JPG 或 WebP，最大 10 MB，居中裁切。';
   syncControls(); persist(); render();
 });
+document.querySelector('#reset-position').addEventListener('click',()=>{
+  Object.assign(state,{offsetX:0,offsetY:0,titleZoom:100});
+  syncControls();persist();if(result)updatePreview();else render();
+});
+function canvasPoint(event) {
+  const matrix=preview.querySelector('svg')?.getScreenCTM();
+  return matrix ? new DOMPoint(event.clientX,event.clientY).matrixTransform(matrix.inverse()) : null;
+}
+preview.addEventListener('pointerdown',event=>{
+  if(!state.dragEnabled||!result||busy||event.button!==0)return;
+  const point=canvasPoint(event);if(!point)return;
+  event.preventDefault();preview.setPointerCapture(event.pointerId);
+  drag={id:event.pointerId,point,x:state.offsetX,y:state.offsetY};
+  preview.classList.add('dragging');download.disabled=true;
+});
+preview.addEventListener('pointermove',event=>{
+  if(!drag||drag.id!==event.pointerId)return;
+  const point=canvasPoint(event);if(!point)return;
+  const l=layouts[state.direction];
+  state.offsetX=Math.max(-100,Math.min(100,drag.x+(point.x-drag.point.x)/l.width*100));
+  state.offsetY=Math.max(-100,Math.min(100,drag.y+(point.y-drag.point.y)/l.height*100));
+  form.elements.offsetX.value=state.offsetX;form.elements.offsetY.value=state.offsetY;
+  document.querySelector('#offset-x-value').value=`${state.offsetX.toFixed(1)}%`;
+  document.querySelector('#offset-y-value').value=`${state.offsetY.toFixed(1)}%`;
+  updatePreview();
+});
+function endDrag(event) {
+  if(!drag||drag.id!==event.pointerId)return;
+  drag=undefined;preview.classList.remove('dragging');
+  if(preview.hasPointerCapture(event.pointerId))preview.releasePointerCapture(event.pointerId);
+  persist();download.disabled=busy||!result||result.missing.length>0;
+}
+preview.addEventListener('pointerup',endDrag);
+preview.addEventListener('pointercancel',endDrag);
+preview.addEventListener('lostpointercapture',endDrag);
 document.querySelector('#preview-bg').addEventListener('click', event => {
   const dark = document.querySelector('#preview-stage').classList.toggle('dark');
   event.currentTarget.setAttribute('aria-pressed', String(dark));
@@ -121,6 +187,7 @@ document.querySelector('#background-file').addEventListener('change', async even
     if (version !== imageVersion) return;
     backgroundImage = canvas.toDataURL('image/png');
     state.background = 'image';
+    state.dragEnabled = true;
     document.querySelector('#file-note').textContent = `${file.name} · 居中裁切，仅在本次会话保留。`;
     syncControls(); persist(); render();
   } catch { message('图片无法读取，请换一张图片重试。', true); }
@@ -134,7 +201,9 @@ function saveBlob(blob, filename) {
 download.addEventListener('click', async () => {
   if (!result || busy) return;
   busy = true; download.disabled = true;
-  const snapshot = result, format = state.format;
+  // Generate the export from current state; dragging/painting only update DOM
+  // attributes during preview and never rebuild/serialize paths per pointer event.
+  const snapshot = makeSVG(state,fonts,backgroundImage), format = state.format;
   const filename = `とある${state.text1}の${state.text2}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
   try {
     const svgBlob = new Blob([snapshot.svg], { type: 'image/svg+xml;charset=utf-8' });

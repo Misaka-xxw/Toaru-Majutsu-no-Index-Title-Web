@@ -8,7 +8,7 @@ async function verify(bytes, expected) {
   const hash = await crypto.subtle.digest('SHA-256',bytes);
   const hex = [...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,'0')).join('');
   if (hex !== expected) throw new Error('字体校验失败');
-  return opentype.parse(bytes);
+  return opentype.parse(bytes,{lowMemory:true});
 }
 export async function fetchFontAsset(asset, options = {}) {
   const baseURL = options.baseURL || document.baseURI;

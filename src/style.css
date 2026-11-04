@@ -935,3 +935,12 @@ footer a:hover {
   background: #fff;
 }
 .export-area, .notice { background: var(--accent-soft); }
+.check-label { display: flex; align-items: center; gap: 7px; margin: 0 0 17px; line-height: 1.6; }
+.check-label input { accent-color: var(--accent); margin: 0; }
+.inline-select { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 10px; }
+.inline-select select { font-size: 10px; padding: 6px 9px; }
+.outline-label { margin-top: 20px; }
+.compact-note { margin: -7px 0 0; }
+.position-section .section-heading { margin-bottom: 18px; }
+#preview.drag-enabled { touch-action: none; cursor: grab; user-select: none; }
+#preview.dragging { cursor: grabbing; }
