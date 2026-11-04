@@ -2,13 +2,54 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import opentype from 'opentype.js';
-import { defaults, normalize, layouts, gradientVector, makeSVG } from '../src/renderer.js';
+import { defaults, normalize, layouts, gradientVector, makeSVG, layoutSubtitle } from '../src/renderer.js';
 import { toWoff } from '../scripts/woff.mjs';
+import { subsetFont } from '../scripts/subset-font.mjs';
 function font(path) {
   const b = readFileSync(path);
   return opentype.parse(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));
 }
 const fonts = { main: font('public/fonts/index.ttf'), small: font('public/fonts/YuGothB.ttf') };
+test('font subsets preserve exact outlines and metrics, including composite glyphs', () => {
+  for (const [key,name] of [['main','index'],['small','YuGothB']]) {
+    const text = 'とある魔術禁書目録科学超電磁砲學都標題工房éÅ学校测试𠮷';
+    const source = fonts[key];
+    const bytes = toWoff(subsetFont(readFileSync(`public/fonts/${name}.ttf`),Array.from(text).map(c=>source.charToGlyphIndex(c))));
+    const subset = opentype.parse(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+    assert.equal(subset.ascender,source.ascender);
+    for (const char of Array.from(text)) {
+      assert.equal(subset.getPath(char,0,0,400).toPathData(),source.getPath(char,0,0,400).toPathData());
+      const a=subset.charToGlyph(char),b=source.charToGlyph(char);
+      assert.equal(a.advanceWidth,b.advanceWidth);
+      for (const key of ['xMin','xMax','yMin','yMax']) assert.equal(a.getMetrics()[key],b.getMetrics()[key]);
+    }
+    assert.ok(bytes.length < 400000);
+  }
+});
+test('subtitles retain normal horizontal size and fit long mixed text in both directions', () => {
+  const short = layoutSubtitle('Railgun',fonts.small,'horizontal');
+  assert.equal(short.size,92); assert.equal(short.scale,1);
+  assert.deepEqual(short.region,{x:622,y:929,width:748,height:92});
+  const vertical = layoutSubtitle('超電磁砲',fonts.small,'vertical');
+  assert.equal(vertical.size,68); assert.ok(vertical.size*vertical.scale<=68);
+  for (const direction of ['horizontal','vertical']) {
+    for (const text of ['A','i','超電磁砲','Title 工房','W'.repeat(24),'学'.repeat(24),'  title  ']) {
+      const result = layoutSubtitle(text,fonts.small,direction);
+      const {bounds:b,region:r}=result;
+      assert.ok(b.x>=r.x-1e-6 && b.y>=r.y-1e-6);
+      assert.ok(b.x+b.width<=r.x+r.width+1e-6 && b.y+b.height<=r.y+r.height+1e-6);
+      // Independently measure the paths, rather than only trusting returned bounds.
+      for (const {char,x,y} of result.glyphs.filter(g=>g.char.trim())) {
+        const box = fonts.small.getPath(char,x,y,result.size).getBoundingBox();
+        assert.ok(box.x1*result.scale+result.tx>=r.x-1e-6);
+        assert.ok(box.x2*result.scale+result.tx<=r.x+r.width+1e-6);
+        assert.ok(box.y1*result.scale+result.ty>=r.y-1e-6);
+        assert.ok(box.y2*result.scale+result.ty<=r.y+r.height+1e-6);
+      }
+    }
+  }
+  assert.equal(layoutSubtitle('   ',fonts.small,'vertical'),null);
+});
 test('compressed WOFF preserves original font metrics and outlines', () => {
   for (const [key,path] of [['main','public/fonts/index.ttf'],['small','public/fonts/YuGothB.ttf']]) {
     const bytes = toWoff(readFileSync(path));

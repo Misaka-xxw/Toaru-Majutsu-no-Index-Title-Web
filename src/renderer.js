@@ -1,16 +1,17 @@
-// Geometry ported from the original titleGenerator.py (GPL-3.0).
+// Main-title geometry ported from titleGenerator.py (GPL-3.0).
+// Subtitle layout is independently fitted to its measured reference strip.
 export const layouts = {
   horizontal: {
     width: 1937, height: 1022, angle: 155,
     xy: [[-.4189,-.2725],[-.2630,-.2079],[-.1631,-.2920],[.0100,-.2607],[.2235,-.2162],[.4091,-.2118],[-.3170,.2392],[-.0836,.1898],[.1153,.1815],[.3273,.2255]],
     size: [.4471,.3023,.2084,.4784,.3757,.3297,.5000,.3992,.4099,.5430],
-    rect: [.258,.48], small: [.014197212183789365,.45401174168297453,.09001956947162426],
+    rect: [.258,.48],
   },
   vertical: {
     width: 822, height: 1860, angle: 135,
     xy: [[.2537,-.4113],[.3571,-.2560],[.1655,-.1974],[.2695,-.04839],[.2713,.1401],[.2707,.3025],[-.2257,-.1608],[-.1429,.03468],[-.1758,.1928],[-.2215,.3863],[-.2342,-.1592]],
     size: [.22,.13,.12,.2,.19,.175,.22,.17,.18,.24,.26],
-    rect: [.5267,.2333], small: [-.4586374695863747,.12123655913978494,.29838709677419356],
+    rect: [.5267,.2333],
   },
 };
 export const defaults = { text1: '魔術', text2: '禁書目録', subtitle: '', direction: 'horizontal', theme: 'magic', color1: '#07098a', color2: '#3faed4', angle: 155, box: 'white', background: 'transparent', bgColor: '#ffffff', scale: 1, format: 'png' };
@@ -41,6 +42,34 @@ function glyphPath(font, char, x, y, size) {
   const ascender = Math.ceil(font.ascender * size / font.unitsPerEm);
   return font.getPath(char, x, y + ascender, size, { kerning: false }).toPathData(3);
 }
+export function layoutSubtitle(text, font, direction) {
+  const l = layouts[direction], {width:w,height:h} = l;
+  const horizontal = direction === 'horizontal';
+  // Horizontal: retain the original 92 px size; vertical: the measured
+  // reference strip is 68 px wide, NOT 29.8% of the 1860 px canvas height.
+  const size = horizontal ? Math.trunc(h * .09001956947162426) : w * (68 / 822);
+  const region = horizontal
+    ? { x: w * (622/1937), y: h * (929/1022), width: w * (748/1937), height: h * (92/1022) }
+    : { x: w * .005, y: h * (878/1860), width: w * .0777, height: h * (555/1860) };
+  const ratio = size/font.unitsPerEm, glyphs = [];
+  let cursor = 0, x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
+  for (const char of Array.from(text)) {
+    const glyph = font.charToGlyph(char), m = glyph.getMetrics();
+    const x = horizontal ? cursor : -(m.xMin+m.xMax)/2*ratio;
+    const y = horizontal ? 0 : cursor+(m.yMin+m.yMax)/2*ratio;
+    glyphs.push({char,x,y});
+    if (char.trim()) {
+      x1 = Math.min(x1,x+m.xMin*ratio); x2 = Math.max(x2,x+m.xMax*ratio);
+      y1 = Math.min(y1,y-m.yMax*ratio); y2 = Math.max(y2,y-m.yMin*ratio);
+    }
+    cursor += horizontal ? glyph.advanceWidth*ratio+size*.12 : size*1.2;
+  }
+  if (!Number.isFinite(x1)) return null;
+  const scale = Math.min(1,region.width/Math.max(x2-x1,1),region.height/Math.max(y2-y1,1));
+  const tx = region.x+region.width/2-(x1+x2)/2*scale;
+  const ty = region.y+region.height/2-(y1+y2)/2*scale;
+  return { glyphs,size,scale,tx,ty,region, bounds:{x:x1*scale+tx,y:y1*scale+ty,width:(x2-x1)*scale,height:(y2-y1)*scale} };
+}
 export function makeSVG(raw, fonts, backgroundImage = '') {
   const state = normalize(raw);
   const l = layouts[state.direction], { width: w, height: h } = l;
@@ -67,17 +96,9 @@ export function makeSVG(raw, fonts, backgroundImage = '') {
   });
   const smallChars = Array.from(state.subtitle);
   if (smallChars.length) {
-    const size = Math.trunc(h * l.small[2]);
-    const bx = Math.trunc(w / 2 + l.small[0] * w), by = Math.trunc(h / 2 + l.small[1] * h);
-    const total = size * smallChars.length * 1.2;
-    smallChars.forEach((char, i) => {
-      check(fonts.small, char);
-      const horizontal = state.direction === 'horizontal';
-      const step = total / Math.max(smallChars.length - 1, 1);
-      const x = Math.trunc(horizontal ? bx - total / 2 + i * step : bx - size / 2);
-      const y = Math.trunc(horizontal ? by - size / 2 : by - total / 2 + i * step);
-      body += `<path d="${glyphPath(fonts.small, char, x, y, size)}"/>`;
-    });
+    smallChars.forEach(char=>check(fonts.small,char));
+    const small = layoutSubtitle(state.subtitle,fonts.small,state.direction);
+    if (small) body += `<g id="subtitle" transform="translate(${small.tx} ${small.ty}) scale(${small.scale})">${small.glyphs.map(({char,x,y})=>`<path d="${fonts.small.getPath(char,x,y,small.size,{kerning:false}).toPathData(3)}"/>`).join('')}</g>`;
   }
   const vector = gradientVector(w,h,state.angle);
   const color1 = state.theme === 'science' ? '#e60020' : state.theme === 'magic' ? '#07098a' : state.color1;

@@ -1,4 +1,4 @@
-import opentype from 'opentype.js';
+import { createFont } from './font-loader.js';
 import { defaults, normalize, layouts, makeSVG } from './renderer.js';
 
 const form = document.querySelector('#editor');
@@ -9,23 +9,21 @@ const download = document.querySelector('#download');
 const fonts = {};
 let state = { ...defaults }, backgroundImage = '', result, frame, busy = false, imageVersion = 0;
 let smallFontPromise;
+let renderVersion = 0;
 const storageKey = 'toaru-workshop-v1';
 
 function message(text, error = false) {
   notice.textContent = text;
   notice.classList.toggle('error', error);
 }
-function loadFont(path) {
-  return fetch(new URL(path, document.baseURI)).then(response => {
-    if (!response.ok) throw new Error(`字体下载失败（${response.status}），请刷新重试。`);
-    return response.arrayBuffer();
-  }).then(buffer => opentype.parse(buffer));
-}
 function smallFont() {
-  if (!smallFontPromise) smallFontPromise = loadFont('./fonts/YuGothB.woff').then(font => { fonts.small = font; return font; }).catch(error => { smallFontPromise = undefined; throw error; });
+  if (!smallFontPromise) smallFontPromise = createFont('small').then(font => { fonts.small = font; return font; }).catch(error => { smallFontPromise = undefined; throw error; });
   return smallFontPromise;
 }
 function syncControls() {
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.style.setProperty('--custom-start',state.color1);
+  document.documentElement.style.setProperty('--custom-end',state.color2);
   for (const [key, value] of Object.entries(state)) {
     const control = form.elements.namedItem(key);
     if (control) control.value = String(value);
@@ -41,6 +39,7 @@ function persist() {
   try { localStorage.setItem(storageKey, JSON.stringify(state)); } catch { /* Private browsing or storage full: editor still works. */ }
 }
 async function render() {
+  const version = ++renderVersion;
   download.disabled = true;
   result = undefined;
   cancelAnimationFrame(frame);
@@ -49,11 +48,14 @@ async function render() {
     download.disabled = true;
     result = undefined;
     try {
-      if (state.subtitle && !fonts.small) {
-        loading.hidden = false;
-        loading.textContent = '正在准备副标题字体…';
-        await smallFont();
-      }
+      loading.hidden = false;
+      loading.textContent = '正在准备标题字形…';
+      const snapshot = {...state};
+      await Promise.all([
+        fonts.main.ensure(`とある${snapshot.text1}の${snapshot.text2}`),
+        snapshot.subtitle ? smallFont().then(font=>font.ensure(snapshot.subtitle)) : Promise.resolve(),
+      ]);
+      if (version !== renderVersion) return;
       result = makeSVG(state, fonts, backgroundImage);
       preview.innerHTML = result.svg;
       preview.setAttribute('aria-label', `とある${state.text1}の${state.text2}${state.subtitle ? `，${state.subtitle}` : ''}`);
@@ -62,6 +64,7 @@ async function render() {
       message(result.missing.length ? `原版字体不含以下字符：${result.missing.join('、')}。请替换这些字符。` : state.background === 'image' && !backgroundImage ? '请选择一张背景图片；当前画布为透明背景。' : '');
       download.disabled = busy || result.missing.length > 0;
     } catch (error) {
+      if (version !== renderVersion) return;
       loading.hidden = true;
       message(error.message || '预览失败，请刷新后重试。', true);
     }
@@ -161,6 +164,6 @@ try {
 } catch { /* Invalid old settings should not prevent startup. */ }
 syncControls();
 try {
-  fonts.main = await loadFont('./fonts/index.woff');
+  fonts.main = await createFont('main');
   render();
-} catch (error) { loading.textContent = `${error.message} 请确认字体文件已部署，刷新页面重试。`; message('原版字体未能加载，暂时无法导出。', true); }
+} catch (error) { loading.textContent = `${error.message} 刷新页面可重新加载。`; message('原版字体未能加载，暂时无法导出。', true); }
