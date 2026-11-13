@@ -63,7 +63,7 @@ export function layoutSubtitle(text,font,direction,options={}) {
   const extra = options.extra || 0;
   const baseSize=horizontal?92:68;
   const region=horizontal
-    ? {x:622,y:929,width:716+extra,height:92}
+    ? {x:622,y:929,width:726+extra,height:92}
     : {x:w*.005,y:878,width:w*.0777,height:555+extra};
   const ratio=baseSize/font.unitsPerEm, glyphs=[], bounds=emptyBounds();
   let cursor=0;
@@ -144,8 +144,13 @@ function geometry(state,fonts) {
   cache.set(key,result);if(cache.size>12)cache.delete(cache.keys().next().value);
   return result;
 }
-export function placement(raw,bounds) {
-  const state=normalize(raw),{width:w,height:h}=layouts[state.direction];
+export function canvasSize(state,imageSize) {
+  return state.background==='image' && imageSize?.width>0 && imageSize?.height>0
+    ? imageSize : layouts[state.direction];
+}
+export function placement(raw,bounds,imageSize) {
+  const state=normalize(raw),original=layouts[state.direction];
+  const {width:w,height:h}=canvasSize(state,imageSize);
   let fit=1,bx=0,by=0;
   if(state.fitExtended&&Array.from(state.text2).length>4){
     const margin=24+state.outlineWidth;
@@ -153,19 +158,27 @@ export function placement(raw,bounds) {
     bx=w/2-(bounds.x1+bounds.x2)/2*fit;
     by=h/2-(bounds.y1+bounds.y2)/2*fit;
   }
-  const zoom=state.titleZoom/100;
-  return {scale:fit*zoom, x:w/2*(1-zoom)+bx*zoom+w*state.offsetX/100, y:h/2*(1-zoom)+by*zoom+h*state.offsetY/100};
+  if(state.background==='image'&&imageSize){
+    fit=Math.min(fit,w/original.width,h/original.height);
+    bx=(w-original.width*fit)/2;by=(h-original.height*fit)/2;
+  }
+  const zoom=state.titleZoom/100,margin=Math.min(state.outlineWidth+1,w/4,h/4);
+  const scale=Math.min(fit*zoom,(w-2*margin)/Math.max(bounds.x2-bounds.x1,1),(h-2*margin)/Math.max(bounds.y2-bounds.y1,1));
+  const x=w/2*(1-zoom)+bx*zoom+w*state.offsetX/100;
+  const y=h/2*(1-zoom)+by*zoom+h*state.offsetY/100;
+  return {scale,x:clamp(x,margin-bounds.x1*scale,w-margin-bounds.x2*scale),y:clamp(y,margin-bounds.y1*scale,h-margin-bounds.y2*scale)};
 }
-export function gradientTransform(position) {
-  const inverse=1/position.scale;
-  return `matrix(${inverse} 0 0 ${inverse} ${-position.x*inverse} ${-position.y*inverse})`;
+export function gradientTransform() {
+  // Share title coordinates: moving or scaling the title preserves each glyph's color.
+  return 'matrix(1 0 0 1 0 0)';
 }
-export function makeSVG(raw,fonts,backgroundImage='') {
-  const state=normalize(raw),{width:w,height:h}=layouts[state.direction];
-  const art=geometry(state,fonts),position=placement(state,art.bounds);
-  const vector=gradientVector(w,h,state.angle),[color1,color2]=palette(state);
+export function makeSVG(raw,fonts,backgroundImage='',imageSize) {
+  const state=normalize(raw),{width:w,height:h}=canvasSize(state,imageSize);
+  const art=geometry(state,fonts),position=placement(state,art.bounds,imageSize);
+  const original=layouts[state.direction];
+  const vector=gradientVector(original.width,original.height,state.angle),[color1,color2]=palette(state);
   let bg=state.background==='solid'?`<rect id="canvas-background" width="${w}" height="${h}" fill="${state.bgColor}"/>`:'';
-  if(state.background==='image'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(backgroundImage))bg=`<image href="${backgroundImage}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid slice"/>`;
+  if(state.background==='image'&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(backgroundImage))bg=`<image href="${backgroundImage}" width="${w}" height="${h}" preserveAspectRatio="xMidYMid meet"/>`;
   const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${w*state.scale}" height="${h*state.scale}" viewBox="0 0 ${w} ${h}"><defs><linearGradient id="gradient" gradientUnits="userSpaceOnUse" gradientTransform="${gradientTransform(position)}" ${Object.entries(vector).map(([k,v])=>`${k}="${v}"`).join(' ')}><stop offset="0" stop-color="${color1}"/><stop offset=".3" stop-color="${color1}"/><stop offset=".7" stop-color="${color2}"/><stop offset="1" stop-color="${color2}"/></linearGradient><mask id="cutout" mask-type="luminance" maskUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}"><rect x="0" y="0" width="${w}" height="${h}" fill="white"/><g id="cutout-position" fill="black" transform="translate(${position.x} ${position.y}) scale(${position.scale})">${art.boxed}</g></mask><filter id="white-outline" filterUnits="userSpaceOnUse" x="0" y="0" width="${w}" height="${h}" color-interpolation-filters="sRGB"><feMorphology in="SourceAlpha" operator="dilate" radius="${state.outlineWidth}" result="expanded"/><feFlood flood-color="white"/><feComposite in2="expanded" operator="in"/><feComposite in="SourceGraphic" operator="over"/></filter></defs>${bg}<g id="title-composite"${state.box==='alpha'?' mask="url(#cutout)"':''}${state.outlineWidth?` filter="url(#white-outline)"`:''}><g id="title-position" transform="translate(${position.x} ${position.y}) scale(${position.scale})"><g fill="url(#gradient)">${art.body}${art.rectangle}</g>${state.box!=='alpha'?`<g fill="white">${art.boxed}</g>`:''}</g></g></svg>`;
   return {svg,width:w*state.scale,height:h*state.scale,missing:art.missing,geometryBounds:art.bounds};
 }

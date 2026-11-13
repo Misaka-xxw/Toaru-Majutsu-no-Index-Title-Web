@@ -1,5 +1,5 @@
 import { createFont } from './font-loader.js';
-import { defaults, normalize, layouts, makeSVG, placement, gradientVector, gradientTransform, palette } from './renderer.js';
+import { defaults, normalize, layouts, canvasSize, makeSVG, placement, gradientVector, gradientTransform, palette } from './renderer.js';
 
 const form = document.querySelector('#editor');
 const preview = document.querySelector('#preview');
@@ -11,6 +11,7 @@ let state = { ...defaults }, backgroundImage = '', result, frame, busy = false, 
 let smallFontPromise;
 let renderVersion = 0;
 let previewFrame, drag;
+let backgroundSize;
 const storageKey = 'toaru-workshop-v1';
 
 function message(text, error = false) {
@@ -46,8 +47,8 @@ function updatePreview() {
   cancelAnimationFrame(previewFrame);
   previewFrame = requestAnimationFrame(()=>{
     if(!result) return;
-    const svg=preview.querySelector('svg'),l=layouts[state.direction];
-    const p=placement(state,result.geometryBounds);
+    const svg=preview.querySelector('svg'),l=canvasSize(state,backgroundSize);
+    const p=placement(state,result.geometryBounds,backgroundSize);
     const transform=`translate(${p.x} ${p.y}) scale(${p.scale})`;
     svg.querySelector('#title-position').setAttribute('transform',transform);
     svg.querySelector('#cutout-position').setAttribute('transform',transform);
@@ -57,7 +58,8 @@ function updatePreview() {
     svg.querySelector('feMorphology').setAttribute('radius',state.outlineWidth);
     const gradient=svg.querySelector('#gradient');
     gradient.setAttribute('gradientTransform',gradientTransform(p));
-    for(const [key,value] of Object.entries(gradientVector(l.width,l.height,state.angle))) gradient.setAttribute(key,value);
+    const original=layouts[state.direction];
+    for(const [key,value] of Object.entries(gradientVector(original.width,original.height,state.angle))) gradient.setAttribute(key,value);
     const colors=palette(state);
     gradient.querySelectorAll('stop').forEach((stop,i)=>stop.setAttribute('stop-color',colors[i<2?0:1]));
     svg.querySelector('#canvas-background')?.setAttribute('fill',state.bgColor);
@@ -87,7 +89,7 @@ async function render() {
         snapshot.subtitle ? smallFont().then(font=>font.ensure(snapshot.subtitle)) : Promise.resolve(),
       ]);
       if (version !== renderVersion) return;
-      result = makeSVG(state, fonts, backgroundImage);
+      result = makeSVG(state, fonts, backgroundImage,backgroundSize);
       preview.innerHTML = result.svg;
       preview.setAttribute('aria-label', `とある${state.text1}の${state.text2}${state.subtitle ? `，${state.subtitle}` : ''}`);
       document.querySelector('#dimensions').textContent = `${result.width} × ${result.height}`;
@@ -126,9 +128,9 @@ document.querySelectorAll('[data-example]').forEach(button => button.addEventLis
   syncControls(); persist(); render();
 }));
 document.querySelector('#reset').addEventListener('click', () => {
-  state = { ...defaults }; backgroundImage = ''; imageVersion++;
+  state = { ...defaults }; backgroundImage = ''; backgroundSize=undefined; imageVersion++;
   document.querySelector('#background-file').value = '';
-  document.querySelector('#file-note').textContent = 'PNG、JPG 或 WebP，最大 10 MB，居中裁切。';
+  document.querySelector('#file-note').textContent = 'PNG、JPG 或 WebP，最大 10 MB，保留原图尺寸。';
   syncControls(); persist(); render();
 });
 document.querySelector('#reset-position').addEventListener('click',()=>{
@@ -149,7 +151,7 @@ preview.addEventListener('pointerdown',event=>{
 preview.addEventListener('pointermove',event=>{
   if(!drag||drag.id!==event.pointerId)return;
   const point=canvasPoint(event);if(!point)return;
-  const l=layouts[state.direction];
+  const l=canvasSize(state,backgroundSize);
   state.offsetX=Math.max(-100,Math.min(100,drag.x+(point.x-drag.point.x)/l.width*100));
   state.offsetY=Math.max(-100,Math.min(100,drag.y+(point.y-drag.point.y)/l.height*100));
   form.elements.offsetX.value=state.offsetX;form.elements.offsetY.value=state.offsetY;
@@ -182,15 +184,15 @@ document.querySelector('#background-file').addEventListener('change', async even
   try {
     // Decode and re-encode locally: reject malformed data and strip metadata.
     const bitmap = await createImageBitmap(file);
-    const ratio = Math.min(1, 4096 / Math.max(bitmap.width, bitmap.height));
     const canvas = document.createElement('canvas');
-    canvas.width = Math.round(bitmap.width * ratio); canvas.height = Math.round(bitmap.height * ratio);
+    canvas.width = bitmap.width; canvas.height = bitmap.height;
     canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height); bitmap.close();
     if (version !== imageVersion) return;
     backgroundImage = canvas.toDataURL('image/png');
+    backgroundSize = {width:canvas.width,height:canvas.height};
     state.background = 'image';
     state.dragEnabled = true;
-    document.querySelector('#file-note').textContent = `${file.name} · 居中裁切，仅在本次会话保留。`;
+    document.querySelector('#file-note').textContent = `${file.name} · ${canvas.width} × ${canvas.height}，仅在本次会话保留。`;
     syncControls(); persist(); render();
   } catch { message('图片无法读取，请换一张图片重试。', true); }
 });
@@ -205,7 +207,7 @@ download.addEventListener('click', async () => {
   busy = true; download.disabled = true;
   // Generate the export from current state; dragging/painting only update DOM
   // attributes during preview and never rebuild/serialize paths per pointer event.
-  const snapshot = makeSVG(state,fonts,backgroundImage), format = state.format;
+  const snapshot = makeSVG(state,fonts,backgroundImage,backgroundSize), format = state.format;
   const filename = `とある${state.text1}の${state.text2}`.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_');
   try {
     const svgBlob = new Blob([snapshot.svg], { type: 'image/svg+xml;charset=utf-8' });

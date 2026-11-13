@@ -35,7 +35,7 @@ test('font subsets preserve exact outlines and metrics, including composite glyp
 test('subtitles retain normal horizontal size and fit long mixed text in both directions', () => {
   const short = layoutSubtitle('Railgun',fonts.small,'horizontal');
   assert.equal(short.size,92); assert.equal(short.scale,1);
-  assert.deepEqual(short.region,{x:622,y:929,width:716,height:92});
+  assert.deepEqual(short.region,{x:622,y:929,width:726,height:92});
   const vertical = layoutSubtitle('超電磁砲',fonts.small,'vertical');
   assert.equal(vertical.baseSize,68); assert.ok(vertical.size<=68);
   for (const direction of ['horizontal','vertical']) {
@@ -155,7 +155,38 @@ test('position, colors and full-title outline reuse cached paths',()=>{
   assert.ok(next.svg.includes('flood-color="white"'));
   assert.doesNotMatch(next.svg,/stroke="#[0-9a-f]+"/);
   const p=placement({...state,offsetX:20,offsetY:-10},first.geometryBounds);
-  assert.ok(Math.abs(p.x-1937*.2)<1e-6&&Math.abs(p.y+1022*.1)<1e-6);
+  assert.ok(p.x<=1937*.2&&p.y>=-1022*.1);
+  assert.ok(first.geometryBounds.x2*p.scale+p.x<=1937);
+});
+
+test('movement and zoom retain complete titles and preserve title-local gradients',()=>{
+  for(const direction of ['horizontal','vertical'])for(const outlineWidth of [0,30]){
+    const state={...defaults,direction,subtitle:'TEST',outlineWidth};
+    const art=makeSVG(state,fonts);
+    for(const offsetX of [-100,100])for(const offsetY of [-100,100])for(const titleZoom of [10,75,150]){
+      const moved={...state,offsetX,offsetY,titleZoom},p=placement(moved,art.geometryBounds);
+      const b=art.geometryBounds,l=layouts[direction];
+      assert.ok(b.x1*p.scale+p.x>=outlineWidth-1e-6);
+      assert.ok(b.y1*p.scale+p.y>=outlineWidth-1e-6);
+      assert.ok(b.x2*p.scale+p.x<=l.width-outlineWidth+1e-6);
+      assert.ok(b.y2*p.scale+p.y<=l.height-outlineWidth+1e-6);
+      assert.equal(makeSVG(moved,fonts).svg.match(/<linearGradient[^>]+>/)[0],art.svg.match(/<linearGradient[^>]+>/)[0]);
+    }
+  }
+});
+
+test('image canvas keeps original dimensions and shows the entire image',()=>{
+  for(const size of [{width:640,height:960},{width:4500,height:700},{width:2,height:2}]){
+    const state={...defaults,background:'image',offsetX:100,offsetY:-100};
+    const result=makeSVG(state,fonts,'data:image/png;base64,AAAA',size);
+    assert.equal(result.width,size.width);assert.equal(result.height,size.height);
+    assert.match(result.svg,/preserveAspectRatio="xMidYMid meet"/);
+    assert.doesNotMatch(result.svg,/slice/);
+    const p=placement(state,result.geometryBounds,size),b=result.geometryBounds;
+    assert.ok(p.scale>0);
+    assert.ok(b.x1*p.scale+p.x>=0&&b.x2*p.scale+p.x<=size.width+1e-6);
+    assert.ok(b.y1*p.scale+p.y>=0&&b.y2*p.scale+p.y<=size.height+1e-6);
+  }
 });
 test('SVG is self-contained and rejects injected colors and image markup', () => {
   const result = makeSVG({ ...defaults,text1:'<"',text2:'>&',theme:'custom',color1:'"/><script>alert(1)</script>',background:'image' },fonts,'"/><script/>');

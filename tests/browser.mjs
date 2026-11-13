@@ -86,17 +86,17 @@ try {
   assert.ok(gradientCheck.count>100&&gradientCheck.error<2,JSON.stringify(gradientCheck));
   await setValue('#offset-x','10');await setValue('#title-zoom','75');
   const movedGradient=await exportPNG('test-results/moved-gradient.png');
-  const movedGradientCheck=await page.evaluate(async data=>{
+  const movedGradientCheck=await page.evaluate(async ({data,position})=>{
     const blob=await(await fetch('data:image/png;base64,'+data)).blob(),bitmap=await createImageBitmap(blob);
     const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
     const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);const pixels=ctx.getImageData(0,0,c.width,c.height).data;
     let count=0,error=0;
     for(let i=0;i<pixels.length;i+=4){if(pixels[i+3]!==255)continue;
-      const x=(i/4)%c.width,expected=Math.max(0,Math.min(1,((x+.5)/(c.width-1)-.3)/.4))*255;
+      const x=((i/4)%c.width+.5-position.x)/position.scale,expected=Math.max(0,Math.min(1,(x/(c.width-1)-.3)/.4))*255;
       error+=Math.abs(pixels[i]-expected);count++;
     }
     return {count,error:error/Math.max(count,1)};
-  },movedGradient);
+  },{data:movedGradient,position:await page.locator('#title-position').evaluate(el=>{const m=el.transform.baseVal.consolidate().matrix;return {x:m.e,scale:m.a};})});
   assert.ok(movedGradientCheck.count>100&&movedGradientCheck.error<2,JSON.stringify(movedGradientCheck));
   await page.locator('#reset').click();await page.locator('[name=subtitle]').fill('TEST');
   const plain=await exportPNG('test-results/plain-title.png');
@@ -154,8 +154,8 @@ try {
   await setValue('[name=bgColor]','#35a1e2');
   const solidKnockout=await exportPNG('test-results/cutout-solid.png');
   const backgroundData=await page.evaluate(()=>{
-    const c=document.createElement('canvas');c.width=c.height=2;
-    const ctx=c.getContext('2d');ctx.fillStyle='#35a1e2';ctx.fillRect(0,0,2,2);
+    const c=document.createElement('canvas');c.width=822;c.height=1860;
+    const ctx=c.getContext('2d');ctx.fillStyle='#35a1e2';ctx.fillRect(0,0,c.width,c.height);
     return c.toDataURL('image/png').split(',')[1];
   });
   await page.locator('#background-file').setInputFiles({name:'test-background.png',mimeType:'image/png',buffer:Buffer.from(backgroundData,'base64')});
@@ -242,7 +242,7 @@ try {
   assert.ok(await page.locator('#title-position').evaluate(el=>el.transform.baseVal.consolidate().matrix.a<1));
   await page.screenshot({path:'test-results/extended-title.png',fullPage:true});
   await page.locator('[name=fitExtended]').uncheck();
-  await page.waitForFunction(()=>document.querySelector('#title-position').transform.baseVal.consolidate().matrix.a===1);
+  await checkSubtitle();
   await page.locator('#reset').click();
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   await page.locator('[name=text1]').fill('');
@@ -259,6 +259,36 @@ try {
   await page.reload();
   await page.waitForFunction(() => !document.querySelector('#download').disabled);
   assert.equal(await page.locator('[name=text1]').inputValue(),'魔術');
+  // A portrait image must retain its original pixel dimensions and all four corners.
+  const portrait=await page.evaluate(()=>{
+    const c=document.createElement('canvas');c.width=640;c.height=960;
+    const ctx=c.getContext('2d');ctx.fillStyle='#eeeeee';ctx.fillRect(0,0,640,960);
+    for(const [x,y,color] of [[0,0,'#ff0000'],[624,0,'#00ff00'],[0,944,'#0000ff'],[624,944,'#ffff00']]){
+      ctx.fillStyle=color;ctx.fillRect(x,y,16,16);
+    }
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await page.locator('#background-file').setInputFiles({name:'portrait.png',mimeType:'image/png',buffer:Buffer.from(portrait,'base64')});
+  await page.waitForFunction(()=>document.querySelector('#preview svg')?.getAttribute('viewBox')==='0 0 640 960'&&!document.querySelector('#download').disabled);
+  await setValue('#title-zoom','30');
+  const portraitPNG=await exportPNG('test-results/portrait-original.png');
+  const corners=await page.evaluate(async data=>{
+    const bitmap=await createImageBitmap(await(await fetch('data:image/png;base64,'+data)).blob());
+    const c=document.createElement('canvas');c.width=bitmap.width;c.height=bitmap.height;
+    const ctx=c.getContext('2d');ctx.drawImage(bitmap,0,0);
+    return {width:c.width,height:c.height,colors:[[4,4],[635,4],[4,955],[635,955]].map(([x,y])=>[...ctx.getImageData(x,y,1,1).data])};
+  },portraitPNG);
+  assert.deepEqual(corners,{width:640,height:960,colors:[[255,0,0,255],[0,255,0,255],[0,0,255,255],[255,255,0,255]]});
+  await page.locator('[name=background][value=transparent]').check();
+  await setValue('#outline-width','12');await setValue('#title-zoom','75');
+  for(const [x,y] of [[100,100],[-100,-100],[100,-100],[-100,100]]){
+    await setValue('#offset-x',String(x));await setValue('#offset-y',String(y));
+    await page.waitForTimeout(40);
+    assert.ok(await page.locator('#title-position').evaluate(el=>{
+      const b=el.getBBox(),m=el.transform.baseVal.consolidate().matrix,v=el.ownerSVGElement.viewBox.baseVal;
+      return b.x*m.a+m.e>=12-0.01&&b.y*m.d+m.f>=12-0.01&&(b.x+b.width)*m.a+m.e<=v.width-12+0.01&&(b.y+b.height)*m.d+m.f<=v.height-12+0.01;
+    }),'Moved horizontal title and outline must remain entirely inside the canvas');
+  }
   assert.deepEqual(errors,[]);
   console.log('Browser checks passed: default-off outline, transparent knockout with/without outline and backgrounds, all exports, shared gradient, drag/zoom, fixed canvas, compact desktop/mobile and cached settings.');
 } finally { await browser.close(); }
