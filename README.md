@@ -1,6 +1,19 @@
-# 某学都的标题工房 · Web
+<center>
+<h1 align="center">
+某学都的标题工房·网页版
+</h1>
+<h6 align="center">
+当科学与魔法交织之时，故事即将开始!
+</h6>
+<div align="center">
+<img alt="Static Badge" src="https://img.shields.io/badge/language-python_3.10-blue" style="margin-right: 5px;">
+<img alt="Static Badge" src="https://img.shields.io/github/license/Misaka-xxw/Toaru-Majutsu-no-Index-Title.svg" style="margin-right: 5px;">
+<img alt="Static Badge" src="https://img.shields.io/maintenance/yes/2025.svg" style="margin-right: 5px;">
 
-とある、あなたの物語。纯前端的某系列风格标题生成器。
+[English](docs/README_en.md) | [日本語](docs/README_jp.md)
+</div>
+</center>
+とある、あなたの物語。纯前端的某系列风格标题生成器。模仿某科学的超电磁炮/魔法禁书目录风格
 
 **在线使用：[打开标题工房](https://misaka-xxw.github.io/Toaru-Majutsu-no-Index-Title-Web/)**
 
