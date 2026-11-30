@@ -6,9 +6,12 @@
 当科学与魔法交织之时，故事即将开始!
 </h6>
 <div align="center">
-<img alt="Static Badge" src="https://img.shields.io/badge/language-python_3.10-blue" style="margin-right: 5px;">
-<img alt="Static Badge" src="https://img.shields.io/github/license/Misaka-xxw/Toaru-Majutsu-no-Index-Title.svg" style="margin-right: 5px;">
-<img alt="Static Badge" src="https://img.shields.io/maintenance/yes/2025.svg" style="margin-right: 5px;">
+
+[![JavaScript](https://img.shields.io/badge/JavaScript-ES_Modules-F7DF1E?logo=javascript&logoColor=black)](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/blob/main/package.json)
+[![Node.js 22+](https://img.shields.io/badge/Node.js-22%2B-339933?logo=nodedotjs&logoColor=white)](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/blob/main/package.json)
+[![License: GPL-3.0](https://img.shields.io/github/license/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web)](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/blob/main/LICENSE)
+[![Deploy GitHub Pages](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/actions/workflows/pages.yml/badge.svg)](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title-Web/actions/workflows/pages.yml)
+
 
 [简体中文](README.md) | [繁體中文](docs/README_zh-TW.md) | [English](docs/README_en.md) | [日本語](docs/README_jp.md) | [한국어](docs/README_ko.md)
 </div>
