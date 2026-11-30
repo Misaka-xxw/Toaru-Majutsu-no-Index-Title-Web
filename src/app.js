@@ -1,3 +1,4 @@
+import './i18n.js';
 import { createFont } from './font-loader.js';
 import { defaults, normalize, layouts, canvasSize, makeSVG, placement, gradientVector, gradientTransform, palette } from './renderer.js';
 

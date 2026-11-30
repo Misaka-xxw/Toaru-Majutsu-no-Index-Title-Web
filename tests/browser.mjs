@@ -7,6 +7,7 @@ const errors = [];
 page.on('pageerror', error => errors.push(error.message));
 const base = process.env.TEST_URL || 'http://127.0.0.1:4173';
 await page.addInitScript(()=>{
+  localStorage.setItem('toaru-language','zh-CN');
   if(!sessionStorage.getItem('outline-preference-seeded')){
     localStorage.setItem('toaru-workshop-v1',JSON.stringify({box:'outline',outlineWidth:12}));
     sessionStorage.setItem('outline-preference-seeded','1');

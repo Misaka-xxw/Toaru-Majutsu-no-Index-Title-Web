@@ -808,3 +808,5 @@ footer { margin-top: 24px; border-top: 1px solid var(--line); }
 @media (max-height: 600px) {
   .preview-panel { position: static; }
 }
+
+#language { width:auto; max-width:130px; padding:6px 10px; font:inherit; }

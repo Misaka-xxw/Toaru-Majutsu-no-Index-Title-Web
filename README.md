@@ -10,9 +10,12 @@
 <img alt="Static Badge" src="https://img.shields.io/github/license/Misaka-xxw/Toaru-Majutsu-no-Index-Title.svg" style="margin-right: 5px;">
 <img alt="Static Badge" src="https://img.shields.io/maintenance/yes/2025.svg" style="margin-right: 5px;">
 
-[English](docs/README_en.md) | [日本語](docs/README_jp.md)
+[简体中文](README.md) | [繁體中文](docs/README_zh-TW.md) | [English](docs/README_en.md) | [日本語](docs/README_jp.md) | [한국어](docs/README_ko.md)
 </div>
 </center>
+
+![标题工房](docs/title.png)
+
 とある、あなたの物語。纯前端的某系列风格标题生成器。模仿某科学的超电磁炮/魔法禁书目录风格
 
 **在线使用：[打开标题工房](https://misaka-xxw.github.io/Toaru-Majutsu-no-Index-Title-Web/)**
@@ -20,6 +23,8 @@
 基于 [原版桌面项目](https://github.com/Misaka-xxw/Toaru-Majutsu-no-Index-Title) 重写，使用原版主标题字体、字符坐标、字号比例、方框尺寸与渐变计算，不需要 Python 或后端服务器。文字、背景图片均在浏览器内处理。
 
 ## 功能
+
+- 支持简体中文、繁体中文、英语、日语及韩语界面，自动识别浏览器语言并记住手动选择；切换语言不会改变标题内容。
 
 - 实时预览、魔法/科学配色、自定义双色渐变及 0–360° 角度。
 - 原版横向 **1937 × 1022** / 纵向 **822 × 1860** 排版。
